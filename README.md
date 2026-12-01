@@ -29,17 +29,20 @@ BUGS
        Will rewrite your build script "while he's in there".
 
 SEE ALSO
-       touchtype(6), gamesounds(6), dlk25(7), buddy(6)
+       touchtype(6), gamesounds(6), dlk25(7), bas-skills(7), buddy(6)
 ```
 
-### `~/projects`
+### `~/dlk25.com`
+
+Click one and the terminal types it for you.
 
 | | |
 |---|---|
-| [**touchtype**](https://touchtype.dlk25.com) | A touch typing trainer that looks like a terminal and measures where your time actually goes. |
-| [**gamesounds**](https://gamesounds.dlk25.com) | A daily quiz where you name the video game from its sound. Seven sounds, one attempt. |
-| [**dlk25.com**](https://dlk25.com) | My site, which is a terminal. Type `help`, or `ls -a` if you are that kind of person. |
-| [**bas-skills**](https://github.com/suntandan/bas-skills) | Claude skills for email marketing work. |
+| [`tour`](https://dlk25.com/run/tour) | Five steps through the place, for whoever would otherwise type `help` and leave. |
+| [`arcade`](https://dlk25.com/run/arcade) | A cabinet of small games: snake, blocks, 2048, a typing race, free throws and a rhythm game in the back room. |
+| [`open notes`](https://dlk25.com/run/open%20notes) | The notes below, in a reader that never leaves the terminal. |
+| [`achievements`](https://dlk25.com/run/achievements) | A dozen trails of things to find. No spoilers. |
+| [`hire`](https://dlk25.com/run/hire) | What I do, and what I am open to. |
 
 ### `~/notes`
 
@@ -59,6 +62,6 @@ Plan:
        Open to chat about side projects and collaborations.
 ```
 
-[dlk25.com](https://dlk25.com) · [dan@dlk25.com](mailto:dan@dlk25.com) · [LinkedIn](https://www.linkedin.com/in/dan-lorntzsen-kaupang-b3012730)
+[dlk25.com](https://dlk25.com) · [touchtype](https://touchtype.dlk25.com) · [gamesounds](https://gamesounds.dlk25.com) · [bas-skills](https://github.com/suntandan/bas-skills) · [dan@dlk25.com](mailto:dan@dlk25.com) · [LinkedIn](https://www.linkedin.com/in/dan-lorntzsen-kaupang-b3012730)
 
 <sub>The figure in the terminal is buddy. He lives at the bottom of dlk25.com and has opinions about what you type.</sub>
