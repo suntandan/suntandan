@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Builds terminal.svg, the animated header of the profile README.
 
-    python3 scripts/build.py <dir with buddy's base frames (*.webp)>
+    python3 scripts/build.py <kompis assets/body dir> [variant] [--out file.svg]
+
+Variants are in VARIANTS below; the first one is what terminal.svg ships with.
 
 A README image cannot run scripts or load anything, so everything is inside the
 one file: the text on a fixed character grid, CSS keyframes for the typing, and
@@ -34,6 +36,40 @@ STEPS = [
 ]
 TYPE_AFTER, PER_CHAR, OUT_AFTER = 0.5, 0.07, 0.35
 
+# What buddy does once he has walked in. Frames are kompis paths (assets/body/<pack>/<name>.webp),
+# a cycle is the prefix of an 8-frame strip. Beats run in order:
+#   ("toggle", [a, b], seconds, dx)  two frames swapped every .5 s (a wave)
+#   ("still", frame, seconds, dx)    one frame held
+#   ("cycle", prefix, seconds, dx)   an 8-frame loop
+# then `idle` (with `blink` flashed now and then, if given) stays. dx moves a pose
+# sideways in sprite pixels; a prop is (frame, x, y, w, h, shown after beat n).
+VARIANTS = {
+    "base": dict(
+        walk="base/walk", beats=[("toggle", ["base/wave-0", "base/wave-1"], 2.0, 0)],
+        idle="base/idle", blink="base/blink", bubble="hi. the rest is at dlk25.com",
+        story="walks in and waves",
+    ),
+    "ship": dict(
+        walk="hq/carry",
+        beats=[("still", "hq/box-down", 1.0, 0), ("toggle", ["base/wave-0", "base/wave-1"], 2.0, -22)],
+        idle="base/idle", idle_dx=-22, blink="base/blink",
+        prop=("hq/box", 33, 63, 22, 18, 1),
+        bubble="shipped. more at dlk25.com",
+        story="walks in carrying a box, puts it down and waves",
+    ),
+    "hoodie": dict(
+        walk="wear/hoodie-walk", beats=[("toggle", ["wear/hoodie-wave", "wear/hoodie"], 2.0, 0)],
+        idle="wear/hoodie-mug", blink=None, bubble="coffee first. then dlk25.com",
+        story="walks in wearing a hoodie, waves and has a coffee",
+    ),
+    "xmas": dict(
+        walk="xmas/sweater-walk",
+        beats=[("toggle", ["xmas/sweater-wave", "xmas/sweater"], 2.0, 0), ("cycle", "xmas/sweater-dance", 3.2, 0)],
+        idle="xmas/sweater", blink=None, bubble="god jul. more at dlk25.com",
+        story="walks in wearing a Christmas sweater, waves and dances",
+    ),
+}
+
 
 def tinted(path: Path) -> Image.Image:
     """Grey times the phosphor, alpha kept: the same sum as the site's filter."""
@@ -61,12 +97,29 @@ def row(y: int, col: int, text: str, cls: str, delay: float, typed: bool = False
     return f'<text class="{cls} a" style="animation-delay:{delay:.2f}s" x="{xs}" y="{y}">{escape(text)}</text>'
 
 
-def main() -> None:
-    frames = Path(sys.argv[1])
+def strip_uri(body: Path, prefix: str) -> str:
     strip = Image.new("RGBA", (8 * 160, 160))
     for i in range(8):
-        strip.paste(tinted(frames / f"walk-{i}.webp").resize((160, 160), Image.NEAREST), (i * 160, 0))
-    still = {n: data_uri(tinted(frames / f"{n}.webp")) for n in ("idle", "blink", "wave-0", "wave-1")}
+        strip.paste(tinted(body / f"{prefix}-{i}.webp").resize((160, 160), Image.NEAREST), (i * 160, 0))
+    return data_uri(strip)
+
+
+def cycle_el(uri: str, floor: int, anim: str, dx: int = 0) -> str:
+    return (f'<svg x="{dx}" y="{floor}" width="{SPRITE}" height="{SPRITE}" viewBox="0 0 {SPRITE} {SPRITE}" '
+            f'style="opacity:0;animation:{anim}"><image class="strip" width="{8 * SPRITE}" height="{SPRITE}" href="{uri}"/></svg>')
+
+
+def main() -> None:
+    args = [a for a in sys.argv[1:]]
+    out_path = Path(__file__).resolve().parent.parent / "terminal.svg"
+    if "--out" in args:
+        i = args.index("--out")
+        out_path = Path(args[i + 1])
+        del args[i : i + 2]
+    body = Path(args[0])
+    name = args[1] if len(args) > 1 else next(iter(VARIANTS))
+    v = VARIANTS[name]
+    still = lambda f: data_uri(tinted(body / f"{f}.webp"))
 
     out, line, t = [], 0, 0.0
     for shown, cmd, lines in STEPS:
@@ -88,15 +141,38 @@ def main() -> None:
     H = floor + SPRITE + 18
     walk0, walk = t + 0.3, 4.0
     arrive = walk0 + walk
-    wave_end = arrive + 2.0
     stop = 400
-    bubble = "hi. the rest is at dlk25.com"
+    bubble = v["bubble"]
     bx, by = SPRITE + 12, 30
     bw = len(bubble) * CW + 20
 
+    acts, at, beat_end = [], arrive, []
+    for kind, frames, dur, dx in v["beats"]:
+        if kind == "toggle":
+            n = round(dur / 0.5)
+            for f, key in zip(frames, ("flip", "flop")):
+                acts.append(f'<image x="{dx}" y="{floor}" width="{SPRITE}" height="{SPRITE}" style="opacity:0;animation:{key} .5s step-end {at:.2f}s {n}" href="{still(f)}"/>')
+        elif kind == "still":
+            acts.append(f'<image x="{dx}" y="{floor}" width="{SPRITE}" height="{SPRITE}" style="opacity:0;animation:hold {dur}s linear {at:.2f}s" href="{still(frames)}"/>')
+        else:
+            acts.append(cycle_el(strip_uri(body, frames), floor, f"hold {dur}s linear {at:.2f}s", dx))
+        at += dur
+        beat_end.append(at)
+    settle = at
+    idle_dx = v.get("idle_dx", 0)
+    acts.append(f'<image class="idle" x="{idle_dx}" y="{floor}" width="{SPRITE}" height="{SPRITE}" href="{still(v["idle"])}"/>')
+    if v.get("blink"):
+        acts.append(f'<image class="blink" x="{idle_dx}" y="{floor}" width="{SPRITE}" height="{SPRITE}" href="{still(v["blink"])}"/>')
+    prop_at = 0.0
+    if v.get("prop"):
+        f, px, py, pw, ph, after = v["prop"]
+        prop_at = beat_end[after - 1]
+        acts.append(f'<image class="prop" x="{px}" y="{floor + py}" width="{pw}" height="{ph}" href="{still(f)}"/>')
+    walking = cycle_el(strip_uri(body, v["walk"]), floor, f"hold {walk}s linear {walk0:.2f}s")
+
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-labelledby="t d">
 <title id="t">dan@dlk25: a terminal session</title>
-<desc id="d">whoami: Dan, developer at Bas Kommunikasjon in Oslo, Norway. He turns marketing problems into code: email templates, CRM journeys, the web pages around them and small tools. Projects: touchtype, gamesounds and dlk25.com. Then buddy, a small pixel figure, walks in and waves.</desc>
+<desc id="d">whoami: Dan, developer at Bas Kommunikasjon in Oslo, Norway. He turns marketing problems into code: email templates, CRM journeys, the web pages around them and small tools. Projects: touchtype, gamesounds and dlk25.com. Then buddy, a small pixel figure, {v['story']}.</desc>
 <style>
 text {{ font: {FS}px ui-monospace, "JetBrains Mono", "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; white-space: pre; }}
 .p {{ fill: {MUTED}; }} .c {{ fill: {ACCENT}; }} .o {{ fill: {FG}; }} .b {{ fill: {ACCENT}; }}
@@ -104,11 +180,9 @@ text {{ font: {FS}px ui-monospace, "JetBrains Mono", "SF Mono", SFMono-Regular, 
 .cur {{ fill: {FG}; opacity: 0; animation: cur 1.1s step-end infinite; }}
 .walker {{ animation: walk {walk}s linear {walk0:.2f}s both; }}
 .strip {{ animation: cycle .8s steps(8) infinite; }}
-.walking {{ opacity: 0; animation: hold {walk}s linear {walk0:.2f}s; }}
-.w0 {{ opacity: 0; animation: flip .5s step-end {arrive:.2f}s 4; }}
-.w1 {{ opacity: 0; animation: flop .5s step-end {arrive:.2f}s 4; }}
-.idle {{ opacity: 0; animation: on .01s linear {wave_end:.2f}s both; }}
-.blink {{ opacity: 0; animation: blink 4.3s step-end {wave_end + 1.5:.2f}s infinite; }}
+.idle {{ opacity: 0; animation: on .01s linear {settle:.2f}s both; }}
+.prop {{ opacity: 0; animation: on .01s linear {prop_at:.2f}s both; }}
+.blink {{ opacity: 0; animation: blink 4.3s step-end {settle + 1.5:.2f}s infinite; }}
 .say {{ opacity: 0; animation: on .2s linear {arrive + 0.3:.2f}s both; }}
 image {{ image-rendering: pixelated; }}
 @keyframes on {{ to {{ opacity: 1; }} }}
@@ -120,10 +194,10 @@ image {{ image-rendering: pixelated; }}
 @keyframes flop {{ 0% {{ opacity: 0; }} 50% {{ opacity: 1; }} }}
 @keyframes blink {{ 0% {{ opacity: 1; }} 4% {{ opacity: 0; }} }}
 @media (prefers-reduced-motion: reduce) {{
-  .a, .idle, .say {{ animation: none; opacity: 1; }}
+  .a, .idle, .say, .prop {{ animation: none; opacity: 1; }}
   .cur {{ animation: none; opacity: 1; }}
   .walker {{ animation: none; transform: translateX({stop}px); }}
-  .strip, .walking, .w0, .w1, .blink {{ animation: none; opacity: 0; }}
+  .walker [style], .blink {{ animation: none !important; opacity: 0 !important; }}
 }}
 </style>
 <defs>
@@ -140,11 +214,8 @@ image {{ image-rendering: pixelated; }}
 <rect width="{W}" height="{H}" fill="url(#scan)"/>
 <g filter="url(#glow)">
 <g class="walker">
-<svg x="0" y="{floor}" width="{SPRITE}" height="{SPRITE}" viewBox="0 0 {SPRITE} {SPRITE}" class="walking"><image class="strip" width="{8 * SPRITE}" height="{SPRITE}" href="{data_uri(strip)}"/></svg>
-<image class="w0" y="{floor}" width="{SPRITE}" height="{SPRITE}" href="{still['wave-0']}"/>
-<image class="w1" y="{floor}" width="{SPRITE}" height="{SPRITE}" href="{still['wave-1']}"/>
-<image class="idle" y="{floor}" width="{SPRITE}" height="{SPRITE}" href="{still['idle']}"/>
-<image class="blink" y="{floor}" width="{SPRITE}" height="{SPRITE}" href="{still['blink']}"/>
+{walking}
+{chr(10).join(acts)}
 <g class="say" transform="translate({bx} {floor + by})">
 <rect x=".5" y="-18.5" width="{bw}" height="28" rx="4" fill="{BG}" stroke="{DIM}"/>
 <text class="b" x="{" ".join(str(10 + i * CW) for i in range(len(bubble)))}" y="0">{escape(bubble)}</text>
@@ -155,8 +226,8 @@ image {{ image-rendering: pixelated; }}
 </g>
 </svg>
 '''
-    Path(__file__).resolve().parent.parent.joinpath("terminal.svg").write_text(svg)
-    print(f"terminal.svg: {W}x{H}, {len(svg) // 1024} KB")
+    out_path.write_text(svg)
+    print(f"{out_path.name} ({name}): {W}x{H}, {len(svg) // 1024} KB")
 
 
 if __name__ == "__main__":
